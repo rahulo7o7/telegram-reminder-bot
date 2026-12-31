@@ -205,15 +205,10 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def new_reminder(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat_id = update.effective_chat.id
-    user_state[chat_id] = {"step": "choose_mode"}
-    keyboard = [[
-        InlineKeyboardButton("📅 Calendar picker", callback_data="mode_picker"),
-        InlineKeyboardButton("💬 Natural language", callback_data="mode_natural"),
-    ]]
+    user_state[chat_id] = {"step": "msg"}
     await update.message.reply_text(
-        "➕ *New Reminder*\n\nHow do you want to set the time?\n_/cancel to stop._",
+        "➕ *New Reminder*\n\n📝 What should I remind you about?\n_/cancel to stop._",
         parse_mode="Markdown",
-        reply_markup=InlineKeyboardMarkup(keyboard),
     )
 
 
@@ -263,31 +258,20 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     step = state["step"]
 
-    # ── Message step (both modes) ──────────────────────────────────────────
-    if step == "msg_then_picker":
+    # ── Step 1: reminder message ───────────────────────────────────────────
+    if step == "msg":
         if len(text) > 500:
             await update.message.reply_text("⚠️ Message too long (max 500 chars). Try again:")
             return
         state["msg"] = text
-        state["step"] = "date_year"
-        await update.message.reply_text("📅 *Pick a year:*", parse_mode="Markdown",
-                                        reply_markup=build_year_keyboard())
-
-    elif step == "msg_then_natural":
-        if len(text) > 500:
-            await update.message.reply_text("⚠️ Message too long (max 500 chars). Try again:")
-            return
-        state["msg"] = text
-        state["step"] = "natural_time"
+        state["step"] = "choose_mode"
+        keyboard = [[
+            InlineKeyboardButton("📅 Calendar picker", callback_data="mode_picker"),
+            InlineKeyboardButton("💬 Natural language", callback_data="mode_natural"),
+        ]]
         await update.message.reply_text(
-            "💬 *When should I remind you?*\n\n"
-            "Type naturally in IST, for example:\n"
-            "• `tomorrow 9am`\n"
-            "• `in 2 hours`\n"
-            "• `next monday 6:30pm`\n"
-            "• `25 april 8pm`\n"
-            "• `tonight 11pm`",
-            parse_mode="Markdown",
+            f"📝 {text}\n\nHow do you want to set the time?",
+            reply_markup=InlineKeyboardMarkup(keyboard),
         )
 
     # ── Natural language time parsing ──────────────────────────────────────
@@ -344,25 +328,30 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.edit_message_text("❌ Cancelled.")
         return
 
-    # ── Mode selection ─────────────────────────────────────────────────────
-    if data == "mode_picker":
-        state = user_state.get(chat_id, {})
-        state["step"] = "msg_then_picker"
-        user_state[chat_id] = state
-        await query.edit_message_text(
-            "📝 *What should I remind you about?*\n_/cancel to stop._",
-            parse_mode="Markdown",
-        )
-        return
-
-    if data == "mode_natural":
-        state = user_state.get(chat_id, {})
-        state["step"] = "msg_then_natural"
-        user_state[chat_id] = state
-        await query.edit_message_text(
-            "📝 *What should I remind you about?*\n_/cancel to stop._",
-            parse_mode="Markdown",
-        )
+    # ── Step 2: time input mode ────────────────────────────────────────────
+    if data in ("mode_picker", "mode_natural"):
+        state = user_state.get(chat_id)
+        if not state or "msg" not in state:
+            await query.edit_message_text("⚠️ Session expired. Use /new to start again.")
+            return
+        if data == "mode_picker":
+            state["step"] = "date_year"
+            await query.edit_message_text(
+                "📅 *Pick a year:*", parse_mode="Markdown",
+                reply_markup=build_year_keyboard(),
+            )
+        else:
+            state["step"] = "natural_time"
+            await query.edit_message_text(
+                "💬 *When should I remind you?*\n\n"
+                "Type naturally in IST, for example:\n"
+                "• `tomorrow 9am`\n"
+                "• `in 2 hours`\n"
+                "• `next monday 6:30pm`\n"
+                "• `25 april 8pm`\n"
+                "• `tonight 11pm`",
+                parse_mode="Markdown",
+            )
         return
 
     # ── Delete flow ────────────────────────────────────────────────────────
