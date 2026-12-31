@@ -1,66 +1,35 @@
 # Telegram Reminder Bot
 
-A fully working Telegram reminder bot deployable on Railway.
+Telegram reminder bot (one-time / daily / weekly / monthly). Hosted on **Render** (free), database on **Neon** (free Postgres).
 
 ## Features
-- ➕ Create one-time, daily, weekly, or monthly reminders
-- 📋 List all upcoming reminders
-- 🗑 Delete reminders via inline buttons
-- ❌ Cancel mid-flow with /cancel
-- ⏰ Reminders fire within 30 seconds of scheduled time
-- 🔁 Repeating reminders auto-reschedule after firing
+- Calendar picker or natural-language time input ("tomorrow 9am", "in 2 hours"), IST
+- `/new` `/list` `/delete` `/cancel` `/help` `/debug`
+- Repeating reminders auto-reschedule; scheduler checks every 30s
 
-## Setup
-
-### 1. Environment Variables (set in Railway)
+## Environment variables (Render → Environment)
 
 | Variable | Value |
 |---|---|
-| `TOKEN` | Your BotFather token |
-| `WEBHOOK_URL` | `https://your-app.up.railway.app` (no trailing slash) |
-| `DATABASE_URL` | Auto-set by Railway Postgres plugin |
+| `TOKEN` | BotFather token |
+| `WEBHOOK_URL` | `https://<service>.onrender.com` (no trailing slash, no `/webhook`) |
+| `DATABASE_URL` | Neon connection string (use the **pooled** one, `-pooler` host) |
 
-### 2. Railway Deploy Steps
+## Deploy
+1. **Neon**: create project → Connect → tick *Connection pooling* → copy URI.
+2. **Render**: New → Web Service → connect this repo (reads `render.yaml`) → set the 3 env vars → deploy.
+3. The `reminders` table is created automatically on first start.
+4. **Keep-alive**: add a cron-job.org GET job to `https://<service>.onrender.com/` every 5 min (prevents Render free-tier sleep).
 
-```bash
-# Push to GitHub
-git init && git add . && git commit -m "init"
-gh repo create reminder-bot --public --source=. --push
-
-# Railway: New Project → Deploy from GitHub repo
-# Railway: + New → Database → PostgreSQL  (DATABASE_URL auto-injected)
-# Railway: Variables → add TOKEN + WEBHOOK_URL
-```
-
-### 3. Local Testing with ngrok
-
+## Local run
 ```bash
 pip install -r requirements.txt
-export TOKEN="..." DATABASE_URL="postgresql://..." WEBHOOK_URL="https://xxxx.ngrok-free.app"
-ngrok http 8000
-uvicorn main:app --reload --port 8000
+export TOKEN=... DATABASE_URL=... WEBHOOK_URL=https://<ngrok-url>
+uvicorn main:app --port 8000
 ```
-
-## Time Zone Note
-
-The bot stores and compares times in UTC.  
-IST = UTC+5:30, so 9:00 AM IST → enter `03:30` UTC.
 
 ## Architecture
-
 ```
-Telegram → HTTPS webhook → FastAPI /webhook → PTB process_update → handlers
-                                                                         ↓
-APScheduler (every 30s) → get_due_reminders() → bot.send_message()
+Telegram → webhook → FastAPI /webhook → python-telegram-bot handlers → Neon Postgres
+APScheduler (30s) → get_due_reminders() → bot.send_message()
 ```
-
-## Bot Commands
-
-| Command | Description |
-|---|---|
-| /start | Welcome message |
-| /new | Create a new reminder |
-| /list | View upcoming reminders |
-| /delete | Delete a reminder |
-| /cancel | Cancel current action |
-| /help | Help & time zone tips |

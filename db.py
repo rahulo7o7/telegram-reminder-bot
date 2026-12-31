@@ -12,11 +12,31 @@ _pool: pool.SimpleConnectionPool | None = None
 def _get_pool():
     global _pool
     if _pool is None:
-        _pool = pool.SimpleConnectionPool(1, 5, DATABASE_URL, sslmode="require", connect_timeout=10)
+        _pool = pool.SimpleConnectionPool(
+            1, 5, DATABASE_URL, sslmode="require", connect_timeout=10,
+            keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=3,
+        )
     return _pool
 
 def _conn():
-    return _get_pool().getconn()
+    """Get a live connection; discard any that died while Neon was suspended."""
+    p = _get_pool()
+    for _ in range(6):
+        conn = p.getconn()
+        try:
+            if conn.closed:
+                raise psycopg2.InterfaceError("closed")
+            cur = conn.cursor()
+            cur.execute("SELECT 1")
+            cur.close()
+            conn.rollback()
+            return conn
+        except Exception:
+            try:
+                p.putconn(conn, close=True)
+            except Exception:
+                pass
+    raise RuntimeError("Could not get a working DB connection")
 
 def _put(conn):
     _get_pool().putconn(conn)

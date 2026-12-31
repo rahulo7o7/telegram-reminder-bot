@@ -2,12 +2,17 @@ services:
   - type: web
     name: telegram-reminder-bot
     runtime: python
+    plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    autoDeploy: true
     envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.3
       - key: TOKEN
-        sync: false        # you set this manually in Render dashboard
+        sync: false          # BotFather token (set in Render dashboard)
       - key: WEBHOOK_URL
-        sync: false        # you set this manually in Render dashboard
+        sync: false          # https://<your-service>.onrender.com (no trailing slash)
       - key: DATABASE_URL
-        sync: false        # you set this manually in Render dashboard
+        sync: false          # Neon pooled connection string
